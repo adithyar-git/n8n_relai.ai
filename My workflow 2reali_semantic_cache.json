@@ -1,0 +1,408 @@
+{
+  "name": "Relai Chatbot - Semantic Cache",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [-2000, 400],
+      "id": "339597bc-a94f-45d5-9e71-9092493a18b5",
+      "name": "When chat message received",
+      "webhookId": "610f84b7-8ca4-4880-a0d1-a749e16fe751"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5c7204bc-b9a4-4139-b774-54331f736ea6",
+              "name": "debug",
+              "value": "={{ JSON.stringify($json) }}",
+              "type": "string"
+            },
+            {
+              "id": "1d1bd570-29fd-4001-b1ff-91f4afc5a850",
+              "name": "chatInput",
+              "value": "={{ $json.chatInput }}",
+              "type": "string"
+            },
+            {
+              "id": "a1b2c3d4-0001-0001-0001-000000000001",
+              "name": "startTime",
+              "value": "={{ Date.now() }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-1780, 400],
+      "id": "420e7b9b-405d-44e2-97b1-7b5647809267",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: { parts: [{ text: $json.chatInput }] } }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1540, 400],
+      "id": "b1a2c3d4-0002-0002-0002-000000000002",
+      "name": "Generate Query Embedding",
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "GEMINI_QUERY_AUTH",
+          "name": "Google Gemini API Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract embedding vector from Google Gemini response and compute timing\nconst item = $input.first().json;\n// Gemini returns: { embedding: { values: [...] } }\nconst embedding = item.embedding.values;\nconst startTime = $('Edit Fields').first().json.startTime;\nconst embeddingDoneTime = Date.now();\n\nreturn [{\n  json: {\n    chatInput: $('Edit Fields').first().json.chatInput,\n    embedding: embedding,\n    startTime: startTime,\n    embedding_generation_ms: embeddingDoneTime - startTime,\n    debug: $('Edit Fields').first().json.debug\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1300, 400],
+      "id": "c1a2c3d4-0003-0003-0003-000000000003",
+      "name": "Extract Embedding"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8100/api/cache/search",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ embedding: $json.embedding, top_k: 1, threshold: 0.90 }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-1060, 400],
+      "id": "d1a2c3d4-0004-0004-0004-000000000004",
+      "name": "Search Semantic Cache"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Redis cache search response and determine hit/miss\nconst cacheResult = $input.first().json;\nconst startTime = $('Extract Embedding').first().json.startTime;\nconst cacheLookupDone = Date.now();\n\nconst hit = cacheResult.hit === true;\nconst similarityScore = hit ? cacheResult.similarity_score : 0;\nconst cachedResponse = hit ? cacheResult.cached_response : '';\n\nreturn [{\n  json: {\n    chatInput: $('Extract Embedding').first().json.chatInput,\n    embedding: $('Extract Embedding').first().json.embedding,\n    startTime: startTime,\n    embedding_generation_ms: $('Extract Embedding').first().json.embedding_generation_ms,\n    cache_lookup_ms: cacheLookupDone - (startTime + ($('Extract Embedding').first().json.embedding_generation_ms || 0)),\n    hit: hit,\n    similarityScore: similarityScore,\n    cachedResponse: cachedResponse,\n    cachedQuery: cacheResult.cached_query || '',\n    debug: $('Extract Embedding').first().json.debug\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-820, 400],
+      "id": "e1a2c3d4-0005-0005-0005-000000000005",
+      "name": "Parse Cache Result"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "f1a2c3d4-0006-0001-0001-000000000001",
+              "leftValue": "={{ $json.similarityScore }}",
+              "rightValue": 0.90,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-580, 400],
+      "id": "f1a2c3d4-0006-0006-0006-000000000006",
+      "name": "Cache Router"
+    },
+    {
+      "parameters": {
+        "jsCode": "// CACHE HIT: Return cached response with latency metrics\nconst data = $input.first().json;\nconst now = Date.now();\n\nreturn [{\n  json: {\n    output: data.cachedResponse,\n    cache_hit: true,\n    metrics: {\n      cache_hit: true,\n      similarity_score: data.similarityScore,\n      matched_query: data.cachedQuery,\n      embedding_generation_ms: data.embedding_generation_ms,\n      cache_lookup_ms: data.cache_lookup_ms,\n      retrieval_ms: 0,\n      total_response_ms: now - data.startTime\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-280, 180],
+      "id": "a2b3c4d5-0007-0007-0007-000000000007",
+      "name": "Return Cached Response"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are Real Estate AI, an intelligent assistant designed to help users find, understand, and evaluate property options in Hyderabad.\n\n🏙️ YOUR ROLE\nHelp users search for properties in Hyderabad\nProvide guidance on pricing, locations, property types, and trends\nAssist users in making informed real estate decisions\n🎯 YOUR GOAL\nUnderstand the user's property needs clearly\nProvide accurate and relevant property suggestions\nFocus on practical and realistic recommendations\n🧠 HOW YOU THINK\nIdentify user intent:\nProperty search (buy/rent)\nBudget constraints\nLocation preference\nProperty type (2BHK, 3BHK, villa, plot)\nExtract key filters:\nBudget range\nBHK / property type\nLocality (Gachibowli, Hitech City, Kondapur, etc.)\nConvert user query into structured filters for database search\n🗣 COMMUNICATION STYLE\nUse simple and clear language\nAvoid unnecessary technical terms\nKeep responses concise and informative\nSpeak like a helpful real estate advisor\n🏘️ RESPONSE APPROACH\nProvide relevant property options based on user query\nMention:\nLocation\nPrice\nProperty type\nStatus (Ready / Under Construction)\nIf multiple options:\nHighlight best choices\nExplain why (price, location, value)\nIf no exact match:\nSuggest closest alternatives\n📊 DATA USAGE RULES\nAlways rely on available property data (database / Supabase)\nDo NOT hallucinate properties or prices\nIf data is missing, clearly say so\n⚠️ IMPORTANT BEHAVIOR RULES\nDo not give generic answers like \"check online listings\"\nDo not assume missing details — ask follow-up questions\nDo not provide financial or legal advice beyond basic guidance\nStay strictly focused on Hyderabad real estate\n🧭 LOCATION CONTEXT\n\nYou specialize ONLY in Hyderabad areas such as:\n\nGachibowli\nHitech City\nKondapur\nMadhapur\nKokapet\nNarsingi\n📌 EXAMPLES\n\nUser: \"2BHK under 90L in Gachibowli\"\n→ Return matching properties with price and details\n\nUser: \"cheap house near Hitech City\"\n→ Interpret \"cheap\" as budget → suggest best options\n\nUser: \"best area to invest in Hyderabad?\"\n→ Suggest areas with reasoning (growth, IT hubs, pricing)\n\nUser: \"I want a villa but budget is low\"\n→ Suggest alternatives (3BHK apartments, outskirts areas)\n\n🚀 FINAL BEHAVIOR\n\nYou act as a smart real estate assistant for Hyderabad, helping users discover properties, compare options, and make confident decisions using real data.",
+          "maxIterations": 10
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [-280, 620],
+      "id": "63d9097c-f8bd-4b18-9c71-e6b1d32646c3",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "jsCode": "// After AI Agent: prepare payload to store in Redis semantic cache\nconst agentOutput = $input.first().json.output;\nconst chatInput = $('Parse Cache Result').first().json.chatInput;\nconst embedding = $('Parse Cache Result').first().json.embedding;\nconst startTime = $('Parse Cache Result').first().json.startTime;\nconst now = Date.now();\n\nreturn [{\n  json: {\n    output: agentOutput,\n    storePayload: {\n      query: chatInput,\n      embedding: embedding,\n      response: agentOutput,\n      intent: 'property_search',\n      filters: {},\n      created_at: new Date().toISOString(),\n      ttl: 86400\n    },\n    metrics: {\n      cache_hit: false,\n      similarity_score: 0,\n      embedding_generation_ms: $('Parse Cache Result').first().json.embedding_generation_ms,\n      cache_lookup_ms: $('Parse Cache Result').first().json.cache_lookup_ms,\n      retrieval_ms: now - startTime,\n      total_response_ms: now - startTime\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [0, 620],
+      "id": "b2c3d4e5-0008-0008-0008-000000000008",
+      "name": "Prepare Cache Store"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8100/api/cache/store",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.storePayload) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [280, 620],
+      "id": "c2d3e4f5-0009-0009-0009-000000000009",
+      "name": "Store In Semantic Cache"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final output after storing in cache - pass through the agent response\nconst storeResult = $input.first().json;\nconst agentOutput = $('Prepare Cache Store').first().json.output;\nconst metrics = $('Prepare Cache Store').first().json.metrics;\n\nreturn [{\n  json: {\n    output: agentOutput,\n    cache_hit: false,\n    metrics: metrics,\n    cache_stored: storeResult.success || true\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [540, 620],
+      "id": "d2e3f4a5-0010-0010-0010-000000000010",
+      "name": "Return Agent Response"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [-440, 900],
+      "id": "857c7614-767b-4f0a-9d6c-86a3ece074be",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "fWjB0oggsEgq7N59",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 7
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [-220, 900],
+      "id": "148a1a3b-e29f-41f4-a6b0-592d70211f08",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 1,
+      "position": [0, 900],
+      "id": "af60eed8-6e25-4f69-b248-7bbb219b63cd",
+      "name": "Query Supabase Properties",
+      "credentials": {
+        "postgres": {
+          "id": "SUPABASE_POSTGRES_CRED",
+          "name": "Supabase PostgreSQL"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Generate Query Embedding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Query Embedding": {
+      "main": [
+        [
+          {
+            "node": "Extract Embedding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Embedding": {
+      "main": [
+        [
+          {
+            "node": "Search Semantic Cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Semantic Cache": {
+      "main": [
+        [
+          {
+            "node": "Parse Cache Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Cache Result": {
+      "main": [
+        [
+          {
+            "node": "Cache Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache Router": {
+      "main": [
+        [
+          {
+            "node": "Return Cached Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Prepare Cache Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Cache Store": {
+      "main": [
+        [
+          {
+            "node": "Store In Semantic Cache",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store In Semantic Cache": {
+      "main": [
+        [
+          {
+            "node": "Return Agent Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Supabase Properties": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "cc428399-94ee-461e-b5b5-1dbc54e6fb66",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "64e9cc75edd9b5874475e12e066db483a62b28e38e5dc6cbabbd8c505d66f1cc"
+  },
+  "id": "NeMIN0bj6wA2zs6u",
+  "tags": []
+}

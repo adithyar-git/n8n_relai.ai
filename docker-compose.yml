@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  # ─── Redis Stack (Vector Search + JSON + Search) ──────────────
+  redis-stack:
+    image: redis/redis-stack:latest
+    container_name: relai-redis-vector
+    ports:
+      - "6379:6379"   # Redis protocol
+      - "8001:8001"   # RedisInsight UI (http://localhost:8001)
+    environment:
+      - REDIS_ARGS=--requirepass ${REDIS_PASSWORD:-relai_cache_2024}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-relai_cache_2024}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+
+  # ─── Semantic Cache Middleware API ────────────────────────────
+  cache-middleware:
+    build: ./redis_cache_middleware
+    container_name: relai-cache-api
+    ports:
+      - "8100:8100"
+    environment:
+      - REDIS_HOST=redis-stack
+      - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-relai_cache_2024}
+      - SIMILARITY_THRESHOLD=0.90
+      - CACHE_TTL=86400
+    depends_on:
+      redis-stack:
+        condition: service_healthy
+    restart: always
+
+volumes:
+  redis-data:
+    driver: local

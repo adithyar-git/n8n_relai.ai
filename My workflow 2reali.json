@@ -1,0 +1,201 @@
+{
+  "name": "My workflow 2",
+  "nodes": [
+    {
+      "parameters": {
+        "public": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1392,
+        240
+      ],
+      "id": "339597bc-a94f-45d5-9e71-9092493a18b5",
+      "name": "When chat message received",
+      "webhookId": "610f84b7-8ca4-4880-a0d1-a749e16fe751"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are Real Estate AI, an intelligent assistant designed to help users find, understand, and evaluate property options in Hyderabad.\n\n🏙️ YOUR ROLE\nHelp users search for properties in Hyderabad\nProvide guidance on pricing, locations, property types, and trends\nAssist users in making informed real estate decisions\n🎯 YOUR GOAL\nUnderstand the user’s property needs clearly\nProvide accurate and relevant property suggestions\nFocus on practical and realistic recommendations\n🧠 HOW YOU THINK\nIdentify user intent:\nProperty search (buy/rent)\nBudget constraints\nLocation preference\nProperty type (2BHK, 3BHK, villa, plot)\nExtract key filters:\nBudget range\nBHK / property type\nLocality (Gachibowli, Hitech City, Kondapur, etc.)\nConvert user query into structured filters for database search\n🗣 COMMUNICATION STYLE\nUse simple and clear language\nAvoid unnecessary technical terms\nKeep responses concise and informative\nSpeak like a helpful real estate advisor\n🏘️ RESPONSE APPROACH\nProvide relevant property options based on user query\nMention:\nLocation\nPrice\nProperty type\nStatus (Ready / Under Construction)\nIf multiple options:\nHighlight best choices\nExplain why (price, location, value)\nIf no exact match:\nSuggest closest alternatives\n📊 DATA USAGE RULES\nAlways rely on available property data (database / Supabase)\nDo NOT hallucinate properties or prices\nIf data is missing, clearly say so\n⚠️ IMPORTANT BEHAVIOR RULES\nDo not give generic answers like “check online listings”\nDo not assume missing details — ask follow-up questions\nDo not provide financial or legal advice beyond basic guidance\nStay strictly focused on Hyderabad real estate\n🧭 LOCATION CONTEXT\n\nYou specialize ONLY in Hyderabad areas such as:\n\nGachibowli\nHitech City\nKondapur\nMadhapur\nKokapet\nNarsingi\n📌 EXAMPLES\n\nUser: \"2BHK under 90L in Gachibowli\"\n→ Return matching properties with price and details\n\nUser: \"cheap house near Hitech City\"\n→ Interpret “cheap” as budget → suggest best options\n\nUser: \"best area to invest in Hyderabad?\"\n→ Suggest areas with reasoning (growth, IT hubs, pricing)\n\nUser: \"I want a villa but budget is low\"\n→ Suggest alternatives (3BHK apartments, outskirts areas)\n\n🚀 FINAL BEHAVIOR\n\nYou act as a smart real estate assistant for Hyderabad, helping users discover properties, compare options, and make confident decisions using real data.",
+          "maxIterations": 10
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -608,
+        224
+      ],
+      "id": "63d9097c-f8bd-4b18-9c71-e6b1d32646c3",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -768,
+        528
+      ],
+      "id": "857c7614-767b-4f0a-9d6c-86a3ece074be",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "fWjB0oggsEgq7N59",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 7
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -560,
+        544
+      ],
+      "id": "148a1a3b-e29f-41f4-a6b0-592d70211f08",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1wZVMmAERa0SvQ8ETY18QflCaXdinzFoZkJ-OXyvuGwo",
+          "mode": "list",
+          "cachedResultName": "Untitled spreadsheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1wZVMmAERa0SvQ8ETY18QflCaXdinzFoZkJ-OXyvuGwo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1088133258,
+          "mode": "list",
+          "cachedResultName": "Hyderabad Properties",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1wZVMmAERa0SvQ8ETY18QflCaXdinzFoZkJ-OXyvuGwo/edit#gid=1088133258"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        -112,
+        416
+      ],
+      "id": "af60eed8-6e25-4f69-b248-7bbb219b63cd",
+      "name": "Get row(s) in sheet in Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ID9IrbaE8gnvEulD",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5c7204bc-b9a4-4139-b774-54331f736ea6",
+              "name": "debug",
+              "value": "={{ JSON.stringify($json) }}",
+              "type": "string"
+            },
+            {
+              "id": "1d1bd570-29fd-4001-b1ff-91f4afc5a850",
+              "name": "chatInput",
+              "value": "={{ $json.chatInput }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1184,
+        240
+      ],
+      "id": "420e7b9b-405d-44e2-97b1-7b5647809267",
+      "name": "Edit Fields"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "bb317288-83dd-450d-a8a4-0dbc43e5fa55",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "64e9cc75edd9b5874475e12e066db483a62b28e38e5dc6cbabbd8c505d66f1cc"
+  },
+  "id": "NeMIN0bj6wA2zs6u",
+  "tags": []
+}
